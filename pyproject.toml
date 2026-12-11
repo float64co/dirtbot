@@ -1,0 +1,16 @@
+[project]
+name = "dirtbot"
+version = "0.2.0"
+description = "A scriptable multi-server IRC bot."
+requires-python = ">=3.9"
+dependencies = ["aiocron>=1.8"]
+license = { file = "LICENSE" }
+
+[project.optional-dependencies]
+proctitle = ["setproctitle"]
+
+[project.scripts]
+dirtbot = "dirtbot.__main__:main"
+
+[tool.setuptools]
+packages = ["dirtbot"]

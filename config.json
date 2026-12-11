@@ -1,14 +1,42 @@
 {
-    "nick":      "dirtbot", 
-    "realname":  "Automata", 
-    "run_as":    "luke",
-    "debug":     true,
-    "scripts":   "scripts",
+    "nick": "dirtbot",
+    "realname": "Automata",
+    "run_as": "luke",
+    "debug": true,
+    "scripts": "scripts",
+    "database": "dirtbot.db",
     "daemonise": false,
+    "prefix": "!",
+    "admins": [
+        "revolve!*@*",
+        "revolve_!*@*",
+        "revolve__!*@*"
+    ],
+    "disabled_commands": [
+        "run"
+    ],
     "servers": [
         {
-            "host": "localhost",
-            "channels": ["#test"]
+            "host": "irc.rizon.net",
+            "name": "rizon",
+            "ssl": true,
+            "channels": [
+                "#truth"
+            ]
         }
-   ]
+    ],
+    "script_config": {
+        "hn": {
+            "channels": [
+                "#truth"
+            ]
+        },
+        "relay": {
+            "to": ""
+        },
+        "run": {
+            "timeout": 20,
+            "max_lines": 10
+        }
+    }
 }
