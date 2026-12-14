@@ -40,6 +40,8 @@ Signals: `SIGTERM` / `SIGINT` send QUIT to every server and exit cleanly;
 | `prefix` | `!` | Command prefix. Commands also work as `dirtbot: cmd` and in private messages. |
 | `admins` | `[]` | Hostmask globs (`nick!user@host`) allowed to use admin commands. |
 | `disabled_commands` | `[]` | Commands nobody can use, admins included, e.g. `["run"]`. They're hidden from `!help`. |
+| `disabled_scripts` | `["mrreader", "title"]` | Scripts that aren't loaded at startup. `!load <name>` turns one on until the next restart; remove it from the list to enable it permanently. |
+| `blocked_users` | `[]` | Nicks or `nick!user@host` masks (`*`/`?` wildcards) whose commands are silently ignored, e.g. `["RAMBO"]`. Matching is case-insensitive. |
 | `scripts` | `scripts` | Directory of scripts. |
 | `database` | `dirtbot.db` | SQLite file for script data. |
 | `script_config` | `{}` | Per-script settings, keyed by script name. |
@@ -50,7 +52,7 @@ Signals: `SIGTERM` / `SIGINT` send QUIT to every server and exit cleanly;
 | `log_level`, `log_file` | `INFO`, none | Logging. `log_file` is rotated at 5 MB. |
 | `run_as` | none | User to switch to at startup. |
 | `daemonise`, `pidfile` | `false`, `dirtbot.pid` | Detach from the terminal. Set `log_file` too. |
-| `flood_lines`, `flood_seconds` | `3`, `2.5` | Flood protection: at most this many lines in any this many seconds. Servers can override. `flood_lines: 0` turns it off. |
+| `flood_lines`, `flood_seconds` | `1`, `3` | Flood protection: at most this many lines in any this many seconds. Servers can override. `flood_lines: 0` turns it off. |
 | `rejoin_on_kick`, `rejoin_delay` | `true`, `5` | Rejoin after a kick, after this many seconds. The wait doubles for each kick in a row (up to 5 minutes), resetting after 10 quiet minutes. |
 | `quit_message` | `Leaving` | Sent when shutting down. |
 
@@ -66,7 +68,7 @@ The bot reconnects with backoff if a connection drops.
 | core (built in) | `!help`, `!scripts`, `!load`, `!unload`, `!reload` | All but `!help` are admin-only. |
 | `seen.py` | `!seen <nick>` | Records channel activity only, never private messages. |
 | `karma.py` | `!karma [thing]` | `thing++`, `thing--`, `(two words)++`. No self-karma. |
-| `stats.py` | `!stats [nick]` | Lines, words, questions, shouting, actions, links, busiest hour and channel, plus reading level (Flesch-Kincaid grade and Flesch reading ease, after 100 words). Channel messages only. |
+| `stats.py` | `!stats [nick]` (admins only) | Lines, words, questions, shouting, actions, links, busiest hour and channel, plus reading level (Flesch-Kincaid grade and Flesch reading ease, after 100 words). Channel messages only. |
 | `hn.py` | `!hn` | Posts the top unposted Hacker News story every hour to `channels` (default: every joined channel). |
 | `run.py` | `!run <program> [args]` | Admin-only. No shell. Config: `timeout`, `max_lines`. |
 | `relay.py` | | Relays channel messages from other networks to the network named in `to`. |

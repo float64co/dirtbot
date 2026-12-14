@@ -200,9 +200,16 @@ class ScriptManager(dict):
             c.lower()[len(self.prefix):] if self.prefix and c.startswith(self.prefix) else c.lower()
             for c in config.get("disabled_commands", [])
         }
+        # Users whose commands are ignored: nicks or nick!user@host masks.
+        self.blocked_users = [
+            m if "!" in m or "@" in m else m + "!*@*"
+            for m in config.get("blocked_users", [])
+        ]
         self._tasks = set()
         self._broken = {}       # path -> mtime of a file that failed to load
-        self.held = set()       # unloaded by hand: not auto-loaded again
+        # Not auto-loaded: scripts the config disables, and ones unloaded by
+        # hand. Loading one by name (!load) clears it until the next restart.
+        self.held = {n.lower() for n in config.get("disabled_scripts", [])}
         self._watcher = None
 
     # Loading
@@ -215,7 +222,8 @@ class ScriptManager(dict):
             self.dir = None
         if self.dir:
             for name in self.available():
-                self.load(name)
+                if name not in self.held:
+                    self.load(name)
             if self.auto_reload:
                 self._watcher = asyncio.create_task(self._watch())
         else:
@@ -376,6 +384,9 @@ class ScriptManager(dict):
                 jobs.append((script, fn, Context(self.bot, script, conn, line)))
 
         parsed = self.parse_command(conn, line)
+        if parsed and line.prefix and any(
+                mask_match(m, line.prefix) for m in self.blocked_users):
+            parsed = None
         if parsed:
             name, args = parsed
             spec = self.find_command(name)
