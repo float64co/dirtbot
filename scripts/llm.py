@@ -2,7 +2,8 @@
 LLM: !llm <prompt> (admins only) asks a local Ollama model, which also sees
 the last 100 lines of the channel as context. Channel lines are kept in
 memory per channel, so reloading this script forgets them. Private messages
-get no channel context. An answer is always a single IRC line: if it's too
+get no channel context. Answers are converted to plain text if the model
+uses markdown. An answer is always a single IRC line: if it's too
 long for one, it is cut at a word and ends in "...".
 
 script_config.llm:
@@ -35,6 +36,13 @@ SYSTEM_PROMPT = Template(
     "You are an IRC bot. Don't say more than 480 characters per line. "
     "Reply in single sentences. No paragraphs. No markdown. The date is $date."
 )
+# Added to the above: the model drifts into markdown whenever a question
+# invites it (code, comparisons, lists), whatever the prompt says.
+NO_MARKDOWN = (
+    " Plain text only, even if asked for formatting: no asterisks or underscores "
+    "for emphasis, no backticks, no code blocks, no headings, no bullet lists, "
+    "no tables and no links in brackets."
+)
 
 CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
 
@@ -42,7 +50,55 @@ _history = {}   # (network, channel) -> deque of "<nick> text"
 
 
 def system_prompt():
-    return SYSTEM_PROMPT.safe_substitute(date=time.strftime("%d-%m-%Y"))
+    return SYSTEM_PROMPT.safe_substitute(date=time.strftime("%d-%m-%Y")) + NO_MARKDOWN
+
+
+FENCE = re.compile(r"^\s*(?:```|~~~).*$", re.MULTILINE)
+RULE = re.compile(r"^\s*(?:[-*_]\s*){3,}$")
+TABLE_SEPARATOR = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$")
+HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$")
+BULLET = re.compile(r"^\s*(?:[-*+\u2022]\s+)(.*)$")
+QUOTE = re.compile(r"^\s{0,3}>\s?")
+IMAGE = re.compile(r"!\[[^\]]*\]\(([^)\s]+)[^)]*\)")
+LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)[^)]*\)")
+BOLD = re.compile(r"(\*\*|__)(?=\S)(.+?)(?<=\S)\1")
+ITALIC = re.compile(r"(?<![\w*])\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*(?![\w*])"
+                    r"|(?<![\w_])_(?=[^\s_])([^_\n]+?)(?<=[^\s_])_(?![\w_])")
+STRIKE = re.compile(r"~~(?=\S)(.+?)(?<=\S)~~")
+CODE = re.compile(r"(`+)(.+?)\1")
+END = (".", "!", "?", ":", ";", ",")
+
+
+def strip_markdown(text):
+    """Turn markdown into plain text, keeping the content: emphasis, code,
+    headings, bullets, quotes, links and tables lose their markup. Run it
+    before clean(), which flattens the lines."""
+    text = FENCE.sub("", text)
+    table = any(TABLE_SEPARATOR.match(l) and "-" in l and "|" in l for l in text.splitlines())
+    out = []
+    for line in text.splitlines():
+        if not line.strip() or RULE.match(line) or (table and TABLE_SEPARATOR.match(line)):
+            continue
+        line = QUOTE.sub("", line)
+        structural = False
+        m = HEADING.match(line) or BULLET.match(line)
+        if m:
+            line, structural = m.group(1), True
+        if table and line.count("|") >= 1:
+            line = ", ".join(c.strip() for c in line.strip().strip("|").split("|") if c.strip())
+            structural = True
+        line = IMAGE.sub(r"\1", line)
+        line = LINK.sub(lambda m: m.group(1) if m.group(1) == m.group(2)
+                        else "%s (%s)" % (m.group(1), m.group(2)), line)
+        line = BOLD.sub(r"\2", line)
+        line = ITALIC.sub(lambda m: m.group(1) or m.group(2), line)
+        line = STRIKE.sub(r"\1", line)
+        line = CODE.sub(r"\2", line)
+        line = line.strip()
+        if line and structural and not line.endswith(END):
+            line += "."     # list items and headings run into the next line
+        out.append(line)
+    return "\n".join(out)
 
 
 def clean(text, limit):
@@ -138,7 +194,7 @@ async def llm(ctx):
         ctx.reply("Usage: !llm <prompt>")
         return
     try:
-        answer = tidy(ctx, clean(await ask(ctx, prompt), 4000))
+        answer = tidy(ctx, clean(strip_markdown(await ask(ctx, prompt)), 4000))
     except Exception as e:
         ctx.log.warning("Ollama request failed: %s: %s", type(e).__name__, e)
         ctx.reply("LLM unavailable (%s)." % type(e).__name__)

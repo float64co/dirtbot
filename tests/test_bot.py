@@ -433,6 +433,105 @@ class HNTests(BotTestCase):
         self.assertIn("First story", await self.reply())
 
 
+class LLMTests(BotTestCase):
+    def fake_chat(self, answer="hello\nthere \x01ACTION"):
+        self.calls = []
+        def chat(url, payload, timeout):
+            self.calls.append((url, payload, timeout))
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        self.bot.scripts["llm"].module._chat = chat
+
+    async def test_context_prompt_and_reply(self):
+        import time
+        self.fake_chat()
+        self.say("first line")
+        self.say("\x01ACTION waves\x01", who="bob!b@h")
+        self.say("!karma x")                    # commands aren't conversation
+        await self.reply()
+        self.say("!llm what is up", who=ADMIN)
+        self.assertEqual(await self.reply(), "admin: hello there ACTION")
+        (url, payload, timeout), = self.calls
+        self.assertEqual(payload["model"], "ministral-3-abl")
+        self.assertFalse(payload["stream"])
+        system, user = payload["messages"]
+        self.assertIn("The date is %s." % time.strftime("%d-%m-%Y"), system["content"])
+        self.assertEqual(user["content"], "what is up")
+        self.assertIn("\n<alice> first line\n<*> bob waves\n\nThe user's nick is admin.",
+                      system["content"])
+        self.assertNotIn("karma", system["content"])
+        # Its own answer joins the context for next time.
+        self.say("!llm again", who=ADMIN)
+        await self.reply()
+        self.assertTrue(self.calls[1][1]["messages"][0]["content"]
+                        .count("<dirtbot> admin: hello there ACTION") == 1)
+
+    async def test_history_keeps_100_lines(self):
+        self.fake_chat("ok")
+        for i in range(120):
+            self.say("line %d" % i)
+        await asyncio.sleep(0.3)
+        self.say("!llm hi", who=ADMIN)
+        await self.reply()
+        lines = [l for l in self.calls[0][1]["messages"][0]["content"].split("\n")
+                 if l.startswith("<alice>")]
+        self.assertEqual(lines[0], "<alice> line 20")
+        self.assertEqual(lines[-1], "<alice> line 119")
+        self.assertEqual(len(lines), 100)
+
+    async def test_reply_is_one_line(self):
+        self.fake_chat("word " * 300)
+        self.say("!llm go on", who=ADMIN)
+        reply = await self.reply()
+        self.assertTrue(reply.startswith("admin: word word") and reply.endswith("word..."), reply)
+        self.assertLess(len(reply.encode()), 510 - 100 - len("#test"))
+        with self.assertRaises(asyncio.TimeoutError):   # and nothing after it
+            await self.server.expect("PRIVMSG #test :", timeout=0.5)
+
+    async def test_markdown_becomes_plain_text(self):
+        strip = self.bot.scripts["llm"].module.strip_markdown
+        cases = {
+            "TCP uses **reliable** and __fast__ links": "TCP uses reliable and fast links",
+            "an *italic* and _italic_ word": "an italic and italic word",
+            "keep snake_case, 2*3*4 and a * b": "keep snake_case, 2*3*4 and a * b",
+            "use `s[::-1]` here": "use s[::-1] here",
+            "# Title\nbody": "Title.\nbody",
+            "- one\n* two\n+ three": "one.\ntwo.\nthree.",
+            "1. first\n2. second": "1. first\n2. second",
+            "```python\nx = 1\nprint(x)\n```": "x = 1\nprint(x)",
+            "> quoted ~~gone~~": "quoted gone",
+            "see [docs](https://e.com/a) and ![pic](https://e.com/p.png)":
+                "see docs (https://e.com/a) and https://e.com/p.png",
+            "Planet | Moons\n--- | ---\nMars | 2": "Planet, Moons.\nMars, 2.",
+            "a\n\n---\n\nb": "a\nb",
+        }
+        for source, expected in cases.items():
+            self.assertEqual(strip(source), expected, source)
+        self.fake_chat("Python is **great**:\n```python\nprint(1)\n```\n- fast\n- easy")
+        self.say("!llm hi", who=ADMIN)
+        self.assertEqual(await self.reply(), "admin: Python is great: print(1) fast. easy.")
+        self.assertIn("no markdown", self.calls[0][1]["messages"][0]["content"].lower())
+
+    async def test_echoed_log_format_is_stripped(self):
+        self.fake_chat("<bopqod> admin: Pretty good.")
+        self.say("!llm hi", who=ADMIN)
+        self.assertEqual(await self.reply(), "admin: Pretty good.")
+
+    async def test_llm_needs_admin(self):
+        self.fake_chat()
+        self.say("!llm hi")
+        self.assertEqual(await self.server.expect("NOTICE"), "NOTICE alice :Permission denied.")
+        self.assertEqual(self.calls, [])
+
+    async def test_llm_errors_are_reported(self):
+        self.fake_chat(OSError("down"))
+        self.say("!llm hi", who=ADMIN)
+        self.assertEqual(await self.reply(), "LLM unavailable (OSError).")
+        self.say("!llm", who=ADMIN)
+        self.assertEqual(await self.reply(), "Usage: !llm <prompt>")
+
+
 class ScriptSystemTests(BotTestCase):
     def write_script(self, name, source):
         path = os.path.join(self.scripts_dir, name + ".py")
