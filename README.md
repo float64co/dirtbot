@@ -29,7 +29,8 @@ Signals: `SIGTERM` / `SIGINT` send QUIT to every server and exit cleanly;
         {"host": "localhost", "port": 6667, "name": "local", "channels": ["#test"]}
     ],
     "script_config": {
-        "hn": {"channels": ["#mychan"]}
+        "hn": {"channels": ["#mychan"]},
+        "mrreader": {"channels": ["#mychan"]}
     }
 }
 ```
@@ -69,9 +70,15 @@ The bot reconnects with backoff if a connection drops.
 | `seen.py` | `!seen <nick>` | Records channel activity only, never private messages. |
 | `karma.py` | `!karma [thing]` | `thing++`, `thing--`, `(two words)++`. No self-karma. |
 | `stats.py` | `!stats [nick]` (admins only) | Lines, words, questions, shouting, actions, links, busiest hour and channel, plus reading level (Flesch-Kincaid grade and Flesch reading ease, after 100 words). Channel messages only. |
-| `hn.py` | `!hn` | Posts the top unposted Hacker News story every hour to `channels` (default: every joined channel). |
+| `hn.py` | `!hn` | `!hn` shows the top front-page story not yet posted, and one is posted every hour to `channels` (default: every joined channel). Posted links are remembered and never repeated. |
+| `mrreader.py` | `!cnn`, `!cbs`, `!nbc`, `!fox` | Like `hn.py` for CNN, CBS News, NBC News and Fox News: the top unposted headline on demand, and one per outlet every hour (at :00, :15, :30, :45). Config: `channels`, `feeds` (override an outlet's RSS URL). **Disabled by default.** |
+| `title.py` | | Posts the title of links said in channel, at most `max_links` (2) per message, and not the same link again within `cooldown` (300) seconds. Refuses non-public addresses, including via redirects. Config: `channels`, `ignore`. **Disabled by default.** |
+| `llm.py` | `!llm <prompt>` (admins only) | Asks a local Ollama model, which also sees the last 100 channel lines. Answers are a single IRC line. Config: `model`, `url`, `num_ctx`, `max_tokens`. |
 | `run.py` | `!run <program> [args]` | Admin-only. No shell. Config: `timeout`, `max_lines`. |
 | `relay.py` | | Relays channel messages from other networks to the network named in `to`. |
+
+`mrreader` and `title` are listed in `disabled_scripts` by default. To use
+one, run `!load title` (until the next restart) or remove it from that list.
 
 ### Writing a script
 
