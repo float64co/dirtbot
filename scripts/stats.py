@@ -112,7 +112,7 @@ def _percent(part, whole):
     return "%d%%" % round(100 * part / whole) if whole else "0%"
 
 
-@command("stats", help="stats [nick] - message stats and reading level for a nick (or you)")
+@command("stats", admin=True, help="stats [nick] - message stats and reading level for a nick (or you) (admins only)")
 def stats(ctx):
     nick = ctx.args.split()[0] if ctx.args else ctx.line.nick
     record = ctx.store.get(_key(ctx, nick))

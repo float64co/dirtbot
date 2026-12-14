@@ -58,8 +58,8 @@ class Connection(Tracker):
         self.log = logging.getLogger("dirtbot.irc.%s" % name)
         self._closing = False
         # Flood protection: at most flood_lines lines in any flood_seconds.
-        self.flood_lines = int(server.get("flood_lines", bot.config.get("flood_lines", 3)))
-        self.flood_seconds = float(server.get("flood_seconds", bot.config.get("flood_seconds", 2.5)))
+        self.flood_lines = int(server.get("flood_lines", bot.config.get("flood_lines", 1)))
+        self.flood_seconds = float(server.get("flood_seconds", bot.config.get("flood_seconds", 3)))
         self._queue = collections.deque()   # (bytes, text to log) waiting to go out
         self._sent = collections.deque(maxlen=max(self.flood_lines, 1))  # recent send times
         self._wakeup = None

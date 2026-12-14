@@ -1,6 +1,7 @@
 """
 Hacker News: every hour, post the highest front-page story that hasn't been
-posted yet. !hn shows the current top story.
+posted yet. !hn shows the top story not yet posted. Anything
+posted (by cron or !hn) is remembered and never repeated.
 
 script_config.hn:
     "channels": ["#chan", ...]   where to post (default: every joined channel)
@@ -53,16 +54,23 @@ def targets(ctx):
                 yield conn, channel.name
 
 
-async def post_next(ctx):
+async def take_next(ctx):
+    """Return the top story not yet said, recording it so it's never repeated."""
     items = await fetch(ctx)
     posted = ctx.store.get("posted", [])
-    new = [item for item in items if item["link"] not in posted]
-    if not new:
+    for item in items:
+        if item["link"] not in posted:
+            posted.append(item["link"])
+            ctx.store.set("posted", posted[-REMEMBER:])
+            return item
+    return None
+
+
+async def post_next(ctx):
+    item = await take_next(ctx)
+    if not item:
         ctx.log.info("No new stories to post.")
         return
-    item = new[0]
-    posted.append(item["link"])
-    ctx.store.set("posted", posted[-REMEMBER:])
     for conn, channel in targets(ctx):
         conn.msg(channel, format_item(item))
 
@@ -72,7 +80,7 @@ async def hourly(ctx):
     await post_next(ctx)
 
 
-@command("hn", help="hn - show the current top Hacker News story")
+@command("hn", help="hn - show the top Hacker News story not yet posted")
 async def hn(ctx):
-    items = await fetch(ctx)
-    ctx.reply(format_item(items[0]) if items else "The feed is empty.")
+    item = await take_next(ctx)
+    ctx.reply(format_item(item) if item else "No new stories right now.")
